@@ -58,12 +58,13 @@ class WorkdayUITest(unittest.TestCase):
     def test_workflow_dispatches_save_and_revise(self):
         response = self.post("/api/plans", {
             "id": "new-plan", "day": "2099-01-01", "request": "Prepare for the review.",
-            "prep_minutes": 30, "use_example_notes": True,
+            "prep_minutes": 30, "use_example_notes": True, "agent_loop": True,
         })
         self.assertEqual(response.status_code, 202)
         command = self.start_job.call_args.args[0]
         self.assertIn("--save-plan", command)
         self.assertIn("notes.example.json", command)
+        self.assertIn("--agent-loop", command)
         response = self.post("/api/plans/fixture/revise", {"jira_minutes": 45})
         self.assertEqual(response.status_code, 202)
         self.assertIn("--resume-plan", self.start_job.call_args.args[0])

@@ -48,6 +48,7 @@ class CreatePlan(BaseModel):
     prep_minutes: int = Field(ge=5, le=120)
     from_time: time | None = None
     use_example_notes: bool = False
+    agent_loop: bool = False
 
 
 class RevisePlan(BaseModel):
@@ -176,6 +177,8 @@ def create_plan(body: CreatePlan):
         args.extend(["--from-time", body.from_time.isoformat(timespec="minutes")])
     if body.use_example_notes:
         args.extend(["--notes", "notes.example.json"])
+    if body.agent_loop:
+        args.extend(["--agent-loop", "--meeting", "[Seed] Design review"])
     return _start_job(args)
 
 

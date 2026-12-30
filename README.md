@@ -157,4 +157,18 @@ uv run --locked python seed_workday.py prepare-calendar \
   --date 2027-01-04 --calendar-id "test-account@example.com"
 ```
 
-Jira issues and Calendar events carry a `[Seed]` title prefix. Jira also gets a date label such as `workday-seed-2027-01-04`. The Jira journal keeps a retry from duplicating a known issue or repeating a create whose outcome is unknown. Calendar retries match the existing approved event IDs. The current planner can already test availability against this calendar. Its Jira input still reads `KAN-2`, so ranking the full seeded backlog will require the planned broader Jira query.
+Jira issues and Calendar events carry a `[Seed]` title prefix. Jira also gets a date label such as `workday-seed-2027-01-04`. The Jira journal keeps a retry from duplicating a known issue or repeating a create whose outcome is unknown. Calendar retries match the existing approved event IDs. Use the bounded agent mode below to rank the seeded Jira backlog.
+
+## Try the bounded agent loop
+
+The fixed workflow remains the default. Choose **Let the agent choose tools** when creating a plan in the browser, or pass `--agent-loop` on the CLI:
+
+```zsh
+uv run --locked --env-file .env python workday_demo.py \
+  --client "/path/to/client_secret.json" --reuse-google-login --agent-loop \
+  --date 2027-01-04 --from-time 09:00 --meeting "[Seed] Design review" \
+  --request "Prioritize the open seeded Jira backlog and make time to prepare for the design review." \
+  --save-plan agent-demo
+```
+
+LangGraph gives Ollama at most three tool decision rounds and four read requests. The tools read the selected day's Calendar, one Jira issue, the labeled seed backlog, or the dummy review email. The backlog defaults to the workday's date. Use `--seed-date` to select a different existing batch. The tool trace shows the name, status, and elapsed time. Python checks the selected issue keys against what was read, computes conflict-free slots, and reports tasks that need estimates or do not fit. Existing approval and Apply commands handle Calendar writes. [LangGraph agent quickstart](https://docs.langchain.com/oss/python/langgraph/quickstart)
