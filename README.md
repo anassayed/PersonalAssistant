@@ -84,3 +84,16 @@ Add `--reuse-google-login` to the planner command to approve Gmail and Calendar 
 Run the same demo once without notes and once with `--notes notes.example.json`. The example contains synthetic notes, including a preference for design-review prep between 11:00 and 12:00 IST. Each run reads current availability for the selected test date. The retrieval step ranks notes by keyword overlap with the request and review title. It sends at most two matches to local Ollama and checks that each citation points to a retrieved note. Preferences can guide the initial choice among valid slots. Follow-up scheduling still uses the availability and priority rules.
 
 For your own preferences, use a local JSON file with the same `id`, `title`, and `text` fields. Keep personal notes outside the repo or in the ignored `.workday/` folder and pass the path through `--notes`.
+
+### Save and resume a plan
+
+Add `--save-plan review-demo` to your initial planner command. Use a new ID for each plan. For a repeatable test, add `--from-time 09:00` to replay the day from 09:00 IST. Then exit the process and run:
+
+```zsh
+uv run --locked python workday_demo.py --client "/path/to/client_secret.json" \
+  --reuse-google-login --resume-plan review-demo --jira-minutes 45
+```
+
+LangGraph uses the plan ID as its thread ID in the local SQLite checkpoint file at `.workday/plans.sqlite`. Resume uses the saved date and reads Calendar again before adding the estimate or urgent issue. It shows what changed and saves a new version. It does not need your Jira token for this step because the CLI supplies follow-up estimates. Use `--urgent-minutes` for an urgent follow-up. A plan from a past date requires an explicit replay time, which can come from the original saved plan.
+
+The checkpoint contains proposed blocks, estimates, and source references. OAuth credentials, email text, raw service responses, and full graph state stay outside the database. The database is private to your user and excluded from Git. [LangGraph checkpointers](https://docs.langchain.com/oss/python/langgraph/checkpointers)

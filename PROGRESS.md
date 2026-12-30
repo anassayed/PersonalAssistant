@@ -64,3 +64,9 @@ Milestone 1 is complete. Milestone 2 is to verify read-only Google and Jira acce
 - Added an optional LangGraph retrieval step for local JSON notes. Keyword overlap ranks notes, and at most two matches reach Ollama. The planner validates cited note IDs and still limits prep to conflict-free slots.
 - Simulated checks verified relevant and irrelevant note handling, empty results, and rejection of a citation to an unretrieved note.
 - Live full-day replay with the test accounts and existing Google login selected 09:00–09:30 IST without notes and 11:00–11:30 IST with synthetic notes. The second result cited the example preference for a late-morning prep slot. RAG currently influences the initial prep selection. Urgent replanning remains deterministic.
+
+## Save and resume a plan
+
+- Added optional local SQLite checkpoints keyed by plan ID. Only the plan version, date, scheduling inputs, proposed blocks, and source references enter checkpoint state. OAuth tokens, source contents, and model prompts stay outside it.
+- Simulated checks reopened a checkpoint, rejected a conflicting save, and moved prep after a new Calendar conflict before adding Jira. The test also verified private file permissions.
+- A live replay saved version 1 in one Python process. A second process reopened it, used the cached Google login to recheck Calendar, and saved version 2. Prep stayed at 09:00–09:30 IST, and KAN-2 was added at 09:30–10:15 IST. Calendar, Gmail, and Jira records were left untouched.
