@@ -33,3 +33,13 @@ On the project Mac, the manually imported model is registered as `gpt-oss:20b-lo
 - **Structured output.** The same Pydantic model supplies a JSON schema to Ollama and validates the returned JSON. The script also checks that the values match the requested focus block. [Ollama structured outputs](https://docs.ollama.com/capabilities/structured-outputs)
 
 The smoke test limits each request to a 4,096-token context and 512 generated tokens. It prints client wall time, server timings, and token counts when available. The first request can include model loading. A failed check produces a nonzero exit status. [Ollama usage metrics](https://docs.ollama.com/api/usage)
+
+## Check personal Jira access
+
+Create a scoped Jira API token for your personal Atlassian account with the read-only `read:jira-work` scope documented for the project and issue APIs. From the project folder, run the command below and enter the account email and token at the local terminal prompts. The token input is hidden. [Atlassian token setup](https://support.atlassian.com/atlassian-account/docs/manage-api-tokens-for-your-atlassian-account/) · [Jira issue API](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issues/#api-rest-api-3-issue-issueidorkey-get)
+
+```zsh
+uv run --locked python jira_smoke_test.py
+```
+
+The check defaults to the personal Jira site and issue `KAN-2`. It makes read requests for the project and the single issue, then reports whether an original estimate exists. Use `--site` and `--issue` for another test site or issue.

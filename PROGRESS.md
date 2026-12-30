@@ -30,3 +30,8 @@ Live smoke run on 30 December 2026 with a 4,096-token context and a 512-token ge
 ### Next
 
 Milestone 1 is complete. Milestone 2 is to verify read-only Google and Jira access with the test accounts and synthetic content.
+
+## Jira access
+
+- **Tasks.** Use the personal Jira account created for this project. Suggested synthetic issues for the test project include “Prepare design review” (45 min, high priority), “Practice interview questions” (120 min), “Draft weekly report” (60 min), and “Triage customer issue” (90 min, urgent). Leave one estimate blank on an additional issue to test how the planner handles missing effort. Jira access and issue creation are pending.
+- **Jira access check.** The authenticated read-only CLI passed for project `KAN` and issue `KAN-2` using local credentials. Jira returned no original time estimate for `KAN-2`. The CLI reported access and estimate availability without logging credentials or issue content.
