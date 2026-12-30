@@ -43,3 +43,21 @@ uv run --locked python jira_smoke_test.py
 ```
 
 The check defaults to the personal Jira site and issue `KAN-2`. It makes read requests for the project and the single issue, then reports whether an original estimate exists. Use `--site` and `--issue` for another test site or issue.
+
+## Prepare personal Google access
+
+1. Sign in to Google Cloud with the personal Google account whose Gmail and Calendar you want the app to read. Use Personal mode onboarding to create a project and a **Desktop app** OAuth client. Personal mode is tied to the account that creates it. [Personal mode onboarding](https://console.cloud.google.com/auth/overview/personal)
+2. Enable the **Gmail API** and **Google Calendar API** in the same project. [Google API Library](https://console.cloud.google.com/apis/library)
+3. Download the OAuth client JSON when Google displays it. Keep it in local credential storage outside the project and out of chat. The app will ask you to authorize through your browser when the read-only integration is ready. [Google's desktop OAuth guide](https://developers.google.com/identity/protocols/oauth2/native-app)
+
+The initial read will use `https://www.googleapis.com/auth/gmail.readonly` for inbox search and retrieval, and `https://www.googleapis.com/auth/calendar.events.owned.readonly` for events on your primary calendar. Access to events on shared calendars can be considered once needed. [Gmail scopes](https://developers.google.com/workspace/gmail/api/auth/scopes) · [Calendar scopes](https://developers.google.com/workspace/calendar/api/auth)
+
+Run the primary Calendar access check from the project folder with your downloaded Desktop OAuth JSON:
+
+```zsh
+uv run --locked python calendar_smoke_test.py --client "/path/to/client_secret.json"
+```
+
+Complete the consent screen in the browser using the intended test account. The check requests at most one event ID and prints only access and event availability. It keeps the token in memory for the duration of the check.
+
+To check Gmail, run `uv run --locked python gmail_smoke_test.py --client "/path/to/client_secret.json"`. Gmail requests separate consent and checks the mailbox profile without retrieving messages or displaying profile fields. To also search for a dummy message, add `--subject "Workday smoke test"`. The search requests only a matching message ID and prints whether a match exists.
