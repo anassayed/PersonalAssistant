@@ -75,3 +75,9 @@ Milestone 1 is complete. Milestone 2 is to verify read-only Google and Jira acce
 
 - A local CLI previews scheduled blocks as proposed Calendar additions. Each review records exact titles, timestamps, the primary-calendar target, and a plan version. Approval or rejection requires the review ID, and a new plan version invalidates the previous decision.
 - Five offline regression tests covered exact preview fields, approval persistence and retries, rejection, stale-review invalidation, and empty plans. The CLI also created a pending preview from the saved live demo plan. No external API was called, and no decision was recorded for the live demo.
+
+## Apply one approved Calendar event
+
+- Added an explicit Calendar apply command. It requires the current approved review and an exact Calendar ID, requests the owned-events write scope, checks availability, and records stable event IDs locally. It reconciles an identical existing event on retry and stops if a previously recorded event is missing or changed.
+- Nine offline tests passed for local review and apply, including stale and pending review guards, conflict detection, idempotent retries, and a removed event.
+- After explicit approval, the live test created one event, “Design review prep,” from 09:00 to 09:30 IST on December 31, 2026, on the personal test account's primary Calendar. The retry verified the same event ID without inserting again. The write OAuth grant was used for this session only.

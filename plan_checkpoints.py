@@ -11,7 +11,7 @@ from uuid import UUID, uuid4
 from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.graph import END, START, StateGraph
 from langsmith import tracing_context
-from pydantic import BaseModel, ConfigDict
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 
 DEFAULT_DB = Path(".workday/plans.sqlite")
@@ -40,10 +40,10 @@ class SavedPlan(BaseModel):
 class CalendarAddition(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    calendar: Literal["primary"] = "primary"
+    calendar: str = "primary"
     title: str
-    start: datetime
-    end: datetime
+    start: AwareDatetime
+    end: AwareDatetime
 
 
 class CalendarReview(BaseModel):
@@ -54,6 +54,7 @@ class CalendarReview(BaseModel):
     additions: list[CalendarAddition]
     status: Literal["pending", "approved", "rejected"] = "pending"
     decided_at: datetime | None = None
+    applied_event_ids: list[str] = Field(default_factory=list)
 
 
 class CheckpointState(TypedDict):
@@ -128,15 +129,19 @@ def _save_review(graph, config, review: CalendarReview) -> None:
     )
 
 
-def preview_calendar(plan_id: str, *, path: Path = DEFAULT_DB) -> CalendarReview:
+def preview_calendar(
+    plan_id: str, *, calendar_id: str | None = None, path: Path = DEFAULT_DB
+) -> CalendarReview:
     if not path.exists():
         raise ReviewError(f"No saved plan with ID {plan_id!r}.")
     with _checkpoint_thread(path, plan_id) as (graph, config):
         plan, review = _review_state(graph, config, plan_id)
         if review is not None and review.plan_version == plan.version:
+            if calendar_id is not None and any(item.calendar != calendar_id for item in review.additions):
+                raise ReviewError("This version already has a different target. Use a new plan version.")
             return review
         additions = [
-            CalendarAddition(title=task, start=slot[0], end=slot[1])
+            CalendarAddition(calendar=calendar_id or "primary", title=task, start=slot[0], end=slot[1])
             for task, slot in plan.schedule.items() if slot is not None
         ]
         if not additions:
@@ -167,3 +172,26 @@ def decide_calendar_review(
         decided = review.model_copy(update={"status": decision, "decided_at": datetime.now(timezone.utc)})
         _save_review(graph, config, decided)
         return decided
+
+
+@contextmanager
+def approved_calendar_application(plan_id: str, review_id: UUID, *, path: Path = DEFAULT_DB):
+    """Keep the reviewed version current while the caller runs Calendar requests."""
+    if not path.exists():
+        raise ReviewError(f"No saved plan with ID {plan_id!r}.")
+    with _checkpoint_thread(path, plan_id) as (graph, config):
+        plan, review = _review_state(graph, config, plan_id)
+        if (
+            review is None or review.id != review_id or review.plan_version != plan.version
+            or review.status != "approved"
+        ):
+            raise ReviewError("Only the exact approved review of the current plan can be applied.")
+        if {item.calendar for item in review.additions} == {"primary"}:
+            raise ReviewError("Apply requires a review with an explicit test Calendar ID.")
+
+        def record(event_id: str) -> None:
+            if event_id not in review.applied_event_ids:
+                review.applied_event_ids.append(event_id)
+                _save_review(graph, config, review)
+
+        yield review, record

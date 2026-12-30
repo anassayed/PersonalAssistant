@@ -104,4 +104,21 @@ The checkpoint contains proposed blocks, estimates, and source references. OAuth
 uv run --locked python calendar_review.py preview review-demo
 ```
 
-The preview shows the saved plan version and each proposed event's title, target calendar, start time, and end time. After checking those details, use the approval or rejection command printed with that review ID. The decision is recorded locally without requiring Google credentials. Revising the plan makes the old review ID stale and requires a new preview and decision. This milestone performs no Calendar API writes.
+The preview shows the saved plan version and each proposed event's title, target calendar, start time, and end time. After checking those details, use the approval or rejection command printed with that review ID. The decision is recorded locally without requiring Google credentials. Revising the plan makes the old review ID stale and requires a new preview and decision.
+
+### Apply an approved change to the test calendar
+
+When creating the preview for a future-dated test plan, give it the exact Calendar ID from **Settings → Integrate calendar**:
+
+```zsh
+uv run --locked python calendar_review.py preview review-demo --calendar-id "test-account@example.com"
+```
+
+Review and approve the resulting version. Then pass the same review ID to:
+
+```zsh
+uv run --locked python calendar_review.py apply review-demo "REVIEW_ID" \
+  --client "/path/to/client_secret.json"
+```
+
+Apply requests owned-calendar event access separately from the read-only OAuth flow. It verifies the approval, checks the target calendar for conflicts, and creates only the reviewed events. Each addition gets a stable Google Calendar event ID. A retry verifies an existing matching event before attempting a new insert. It stops if an event previously recorded by the app is now missing or has changed. If a multi-event attempt stops partway through, the confirmed additions stay in Calendar and are recognized on retry. Another calendar client can still make changes between the conflict check and insert. [Google Calendar event insert](https://developers.google.com/workspace/calendar/api/v3/reference/events/insert)
