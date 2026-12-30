@@ -45,7 +45,9 @@ def save_refresh_token(path: Path, token: str) -> None:
             temporary_path.unlink(missing_ok=True)
 
 
-def authorize(client_path: Path, scopes: list[str], service_name: str, reuse_login: bool) -> Credentials:
+def authorize(
+    client_path: Path, scopes: list[str], service_name: str, reuse_login: bool, *, access: str = "read-only"
+) -> Credentials:
     flow = InstalledAppFlow.from_client_secrets_file(
         str(client_path.expanduser()), scopes=scopes, autogenerate_code_verifier=True
     )
@@ -82,7 +84,7 @@ def authorize(client_path: Path, scopes: list[str], service_name: str, reuse_log
         port=0,
         timeout_seconds=180,
         browser="/usr/bin/open %s" if sys.platform == "darwin" else None,
-        authorization_prompt_message=f"Approve read-only {service_name} access in your browser.",
+        authorization_prompt_message=f"Approve {access} {service_name} access in your browser.",
         **({"prompt": "consent"} if cache is not None else {}),
     )
     if cache is not None:
@@ -94,11 +96,12 @@ def authorize(client_path: Path, scopes: list[str], service_name: str, reuse_log
 
 
 def run_check(
-    client_path: Path, scope: str | list[str], service_name: str, check, *, reuse_login: bool = False
+    client_path: Path, scope: str | list[str], service_name: str, check, *,
+    reuse_login: bool = False, access: str = "read-only",
 ) -> int:
     try:
         scopes = [scope] if isinstance(scope, str) else scope
-        credentials = authorize(client_path, scopes, service_name, reuse_login)
+        credentials = authorize(client_path, scopes, service_name, reuse_login, access=access)
         with httpx.Client(timeout=15.0, trust_env=False) as client:
             return check(client, credentials.token) or 0
     except KeyboardInterrupt:

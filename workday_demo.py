@@ -23,6 +23,7 @@ from gmail_smoke_test import GMAIL_SCOPE, MAILBOX_URL
 from google_oauth import add_client_argument, require_client, run_check
 from jira_smoke_test import jira_api_base, read_issue
 from local_notes import Note, load_notes, retrieve_notes
+from plan_checkpoints import PlanConflict, SavedPlan, load_plan, save_plan
 from smoke_test import chat
 
 
@@ -39,10 +40,13 @@ class DemoUnavailable(RuntimeError):
     """The test inputs cannot support a verified proposal."""
 
 
-class Evidence(TypedDict):
-    mail: dict
+class Availability(TypedDict):
     events: list[dict]
     meeting: dict | None
+
+
+class Evidence(Availability):
+    mail: dict
     issue: dict
 
 
@@ -106,7 +110,7 @@ def read_events(client: httpx.Client, headers: dict, day: date) -> list[dict]:
         "timeMin": midnight.isoformat(),
         "timeMax": (midnight + timedelta(days=1)).isoformat(),
         "singleEvents": "true",
-        "fields": "timeZone,nextPageToken,items(summary,start,end,transparency,status,htmlLink)",
+        "fields": "timeZone,nextPageToken,items(id,summary,start,end,transparency,status,htmlLink)",
         "maxResults": 250,
     }
     result = []
@@ -117,6 +121,7 @@ def read_events(client: httpx.Client, headers: dict, day: date) -> list[dict]:
             if event.get("status") == "cancelled":
                 continue
             result.append({
+                "id": event.get("id"),
                 "title": event.get("summary", ""),
                 "start": event_boundary(event["start"], calendar_zone),
                 "end": event_boundary(event["end"], calendar_zone),
@@ -160,7 +165,7 @@ def read_evidence(client: httpx.Client, token: str, args, jira_auth: tuple[str, 
 
 def available_slots(
     day: date,
-    evidence: Evidence,
+    evidence: Availability,
     minutes: int,
     *,
     not_before: datetime | None = None,
@@ -187,7 +192,7 @@ def available_slots(
 
 def revise_schedule(
     day: date,
-    evidence: Evidence,
+    evidence: Availability,
     previous: Schedule,
     durations: dict[str, int | None],
     not_before: datetime | None,
@@ -229,11 +234,52 @@ def format_slot(slot: Window) -> str:
     return f"{slot[0]:%H:%M}–{slot[1]:%H:%M}"
 
 
+def resume_demo(client: httpx.Client, token: str, args, plan: SavedPlan) -> int:
+    now = datetime.now(ZONE)
+    from_time = args.from_time if args.from_time is not None else plan.from_time
+    if plan.day < now.date() and from_time is None:
+        raise DemoUnavailable("Pass --from-time to replay a plan from a past date.")
+    not_before = (
+        datetime.combine(plan.day, from_time, ZONE) if from_time is not None
+        else now if plan.day == now.date() else None
+    )
+    events = read_events(client, {"Authorization": f"Bearer {token}"}, plan.day)
+    meeting = None
+    if plan.review_event_id is not None:
+        meeting = next((event for event in events if event["id"] == plan.review_event_id), None)
+        if meeting is None:
+            raise DemoUnavailable("The saved review event is missing from the primary calendar.")
+
+    durations = {
+        URGENT: args.urgent_minutes or plan.durations.get(URGENT),
+        PREP: plan.durations[PREP],
+        ISSUE_KEY: args.jira_minutes or plan.durations.get(ISSUE_KEY),
+    }
+    durations = {task: minutes for task, minutes in durations.items() if minutes is not None}
+    revised = revise_schedule(
+        plan.day, {"events": events, "meeting": meeting}, plan.schedule, durations, not_before
+    )
+    version = plan.version + 1
+    save_plan(args.resume_plan, plan.model_copy(update={
+        "version": version, "from_time": from_time, "durations": durations, "schedule": revised,
+    }))
+    describe_changes(
+        f"Plan {args.resume_plan} · version {plan.version} → {version} · {plan.day} IST",
+        plan.schedule, revised,
+    )
+    if ISSUE_KEY not in durations:
+        print(f"{ISSUE_KEY} remains unscheduled. How long should it take?")
+    print("Rechecked primary Calendar availability. Saved the revised proposal locally.")
+    return 0
+
+
 def run_demo(
     client: httpx.Client, token: str, args, jira_auth: tuple[str, str],
     *, notes: list[Note] | None = None,
 ) -> int:
-    followup = args.jira_minutes is not None or args.urgent_minutes is not None
+    followup = (
+        args.jira_minutes is not None or args.urgent_minutes is not None or args.save_plan is not None
+    )
     now = datetime.now(ZONE)
     not_before = (
         datetime.combine(args.date, args.from_time, ZONE) if args.from_time is not None
@@ -354,12 +400,26 @@ def run_demo(
         urgent_first = {URGENT: args.urgent_minutes, **durations}
         revised = revise_schedule(args.date, evidence, previous, urgent_first, not_before)
         describe_changes(f"After adding the {args.urgent_minutes}-minute urgent issue", previous, revised)
+        previous, durations = revised, urgent_first
+    jira_link = f"https://{JIRA_SITE}/browse/{ISSUE_KEY}"
+    if args.save_plan is not None:
+        source_refs = {"gmail": evidence["mail"]["link"], "jira": jira_link}
+        if meeting and meeting["link"]:
+            source_refs["calendar"] = meeting["link"]
+        if meeting and not meeting["id"]:
+            raise DemoUnavailable("Calendar did not supply a review event ID for resuming.")
+        save_plan(args.save_plan, SavedPlan(
+            version=1, day=args.date, from_time=args.from_time,
+            review_event_id=meeting["id"] if meeting else None, durations=durations,
+            schedule=previous, source_refs=source_refs,
+        ))
+        print(f"Saved plan {args.save_plan} · version 1")
     print(f"Gmail evidence: {evidence['mail']['link']}")
     if meeting and meeting["link"]:
         print(f"Calendar evidence: {meeting['link']}")
     else:
         print("Calendar evidence: checked primary calendar for conflicts.")
-    print(f"Jira evidence: https://{JIRA_SITE}/browse/{ISSUE_KEY}")
+    print(f"Jira evidence: {jira_link}")
     return 0
 
 
@@ -380,6 +440,9 @@ def main() -> int:
     parser.add_argument("--model", default=os.environ.get("WORKDAY_MODEL") or "gpt-oss:20b-local")
     parser.add_argument("--request", default="Plan my day and make time for the design review.")
     parser.add_argument("--notes", type=Path, help="Read local planning notes from a JSON file")
+    plan_options = parser.add_mutually_exclusive_group()
+    plan_options.add_argument("--save-plan", metavar="ID", help="Save a new local plan")
+    plan_options.add_argument("--resume-plan", metavar="ID", help="Load and revise an existing local plan")
     args = parser.parse_args()
     path = require_client(parser, args.client)
     if not 5 <= args.prep_minutes <= 120:
@@ -393,22 +456,41 @@ def main() -> int:
         parser.error("--from-time must be a local time in HH:MM.")
     if not re.fullmatch(r"[\w .-]{1,100}", args.subject) or not args.subject.strip():
         parser.error("--subject must be a short, plain-text subject phrase.")
-    email = os.environ.get("JIRA_EMAIL")
-    token = os.environ.get("JIRA_API_TOKEN")
-    if not email or not token:
-        parser.error("Load JIRA_EMAIL and JIRA_API_TOKEN from your local .env.")
+    plan_id = args.save_plan if args.save_plan is not None else args.resume_plan
+    if plan_id is not None and not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}", plan_id):
+        parser.error("Plan IDs must be 1–64 letters, numbers, hyphens, or underscores.")
+    if args.resume_plan is not None and args.jira_minutes is None and args.urgent_minutes is None:
+        parser.error("--resume-plan requires --jira-minutes or --urgent-minutes.")
     try:
         notes = load_notes(args.notes) if args.notes is not None else None
     except (OSError, ValueError):
         parser.error("--notes must point to an accessible notes JSON file with valid, unique entries.")
     try:
+        saved = load_plan(plan_id) if plan_id is not None else None
+        if args.resume_plan is not None:
+            if saved is None:
+                raise DemoUnavailable(f"No saved plan with ID {plan_id!r}.")
+            return run_check(
+                path, [CALENDAR_SCOPE, GMAIL_SCOPE], "Calendar",
+                lambda client, google_token: resume_demo(client, google_token, args, saved),
+                reuse_login=args.reuse_google_login,
+            )
+        if saved is not None:
+            raise DemoUnavailable(f"Plan {plan_id!r} already exists. Use --resume-plan or choose a new ID.")
+        email = os.environ.get("JIRA_EMAIL")
+        token = os.environ.get("JIRA_API_TOKEN")
+        if not email or not token:
+            parser.error("Load JIRA_EMAIL and JIRA_API_TOKEN from your local .env.")
         return run_check(
             path, [CALENDAR_SCOPE, GMAIL_SCOPE], "Calendar and Gmail",
             lambda client, google_token: run_demo(client, google_token, args, (email, token), notes=notes),
             reuse_login=args.reuse_google_login,
         )
-    except DemoUnavailable as error:
+    except (DemoUnavailable, PlanConflict) as error:
         print(f"Demo could not produce a plan. {error}", file=sys.stderr)
+        return 1
+    except (OSError, ValidationError) as error:
+        print(f"Could not use the local plan checkpoint ({type(error).__name__}).", file=sys.stderr)
         return 1
     except (ConnectionError, ResponseError):
         print("Could not complete local Ollama inference.", file=sys.stderr)
