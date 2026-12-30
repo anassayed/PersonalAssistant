@@ -72,7 +72,7 @@ def _private_file(path: Path):
 
 
 @contextmanager
-def _checkpoint_thread(path: Path, plan_id: str):
+def _locked_saver(path: Path):
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     # Serialize each read/compare/write across CLI processes.
     with _private_file(path.with_suffix(".lock")) as lock:
@@ -80,11 +80,17 @@ def _checkpoint_thread(path: Path, plan_id: str):
         with _private_file(path):
             pass
         with SqliteSaver.from_conn_string(str(path)) as saver, tracing_context(enabled=False):
-            builder = StateGraph(CheckpointState)
-            builder.add_node("record_plan", lambda _: {})
-            builder.add_edge(START, "record_plan")
-            builder.add_edge("record_plan", END)
-            yield builder.compile(checkpointer=saver), {"configurable": {"thread_id": plan_id}}
+            yield saver
+
+
+@contextmanager
+def _checkpoint_thread(path: Path, plan_id: str):
+    with _locked_saver(path) as saver:
+        builder = StateGraph(CheckpointState)
+        builder.add_node("record_plan", lambda _: {})
+        builder.add_edge(START, "record_plan")
+        builder.add_edge("record_plan", END)
+        yield builder.compile(checkpointer=saver), {"configurable": {"thread_id": plan_id}}
 
 
 def _read(graph, config) -> SavedPlan | None:
@@ -100,6 +106,26 @@ def load_plan(plan_id: str, *, path: Path = DEFAULT_DB) -> SavedPlan | None:
         return None
     with _checkpoint_thread(path, plan_id) as (graph, config):
         return _read(graph, config)
+
+
+def list_plan_ids(*, path: Path = DEFAULT_DB) -> list[str]:
+    if not path.exists():
+        return []
+    with _locked_saver(path) as saver:
+        return list(dict.fromkeys(
+            item.config["configurable"]["thread_id"]
+            for item in saver.list(None)
+            if "plan" in item.checkpoint["channel_values"]
+        ))
+
+
+def load_plan_review(
+    plan_id: str, *, path: Path = DEFAULT_DB
+) -> tuple[SavedPlan, CalendarReview | None]:
+    if not path.exists():
+        raise ReviewError(f"No saved plan with ID {plan_id!r}.")
+    with _checkpoint_thread(path, plan_id) as (graph, config):
+        return _review_state(graph, config, plan_id)
 
 
 def save_plan(plan_id: str, plan: SavedPlan, *, path: Path = DEFAULT_DB) -> None:

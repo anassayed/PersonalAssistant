@@ -81,3 +81,8 @@ Milestone 1 is complete. Milestone 2 is to verify read-only Google and Jira acce
 - Added an explicit Calendar apply command. It requires the current approved review and an exact Calendar ID, requests the owned-events write scope, checks availability, and records stable event IDs locally. It reconciles an identical existing event on retry and stops if a previously recorded event is missing or changed.
 - Nine offline tests passed for local review and apply, including stale and pending review guards, conflict detection, idempotent retries, and a removed event.
 - After explicit approval, the live test created one event, “Design review prep,” from 09:00 to 09:30 IST on December 31, 2026, on the personal test account's primary Calendar. The retry verified the same event ID without inserting again. The write OAuth grant was used for this session only.
+
+## Local planner UI
+
+- Added a loopback-only FastAPI page for opening saved plans, creating a plan, revising it, and reviewing proposed Calendar changes. The local server calls the existing planner and Calendar commands. Browser requests never receive the OAuth client file, tokens, or Jira credentials.
+- Thirteen offline tests passed, including checks for cross-origin requests and separating approval from Apply. Chrome rendered the existing saved plan and its applied review. The running UI API generated a fresh plan, revised it using live Calendar availability, and produced a pending preview with two additions. No Calendar write was requested during UI verification.

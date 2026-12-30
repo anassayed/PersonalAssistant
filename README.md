@@ -122,3 +122,15 @@ uv run --locked python calendar_review.py apply review-demo "REVIEW_ID" \
 ```
 
 Apply requests owned-calendar event access separately from the read-only OAuth flow. It verifies the approval, checks the target calendar for conflicts, and creates only the reviewed events. Each addition gets a stable Google Calendar event ID. A retry verifies an existing matching event before attempting a new insert. It stops if an event previously recorded by the app is now missing or has changed. If a multi-event attempt stops partway through, the confirmed additions stay in Calendar and are recognized on retry. Another calendar client can still make changes between the conflict check and insert. [Google Calendar event insert](https://developers.google.com/workspace/calendar/api/v3/reference/events/insert)
+
+## Open the local planner UI
+
+```zsh
+uv run --locked --env-file .env python workday_ui.py \
+  --client "/path/to/client_secret.json" \
+  --calendar-id "test-account@example.com"
+```
+
+Open [the planner](http://127.0.0.1:8765). Use **New** to create a plan with the demo inbox subject, primary Calendar, and KAN-2. A saved plan can be revised with a Jira estimate or urgent task duration. The Calendar panel shows the exact additions. **Approve** records your decision, and **Apply to Google Calendar** is the separate write action.
+
+The UI only serves loopback requests. The browser calls the local Python server, and Python reuses the Desktop OAuth flow and CLI code. Google credentials stay server-side. Write consent remains session-only unless you start the server with `--reuse-write-login`. For a hosted version, create a separate Web application OAuth client for that deployment.

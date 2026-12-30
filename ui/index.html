@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Workday Planner</title>
+  <link rel="stylesheet" href="/assets/styles.css">
+  <script src="/assets/planner.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="brand-mark" aria-hidden="true"></span> Workday Planner</div>
+    <span class="local"><i></i> Runs on this Mac</span>
+  </header>
+  <div class="shell">
+    <aside class="sidebar">
+      <div class="section-head"><h2>Saved plans</h2><button id="new-toggle" class="small-button" type="button">+ New</button></div>
+      <nav id="plans" aria-label="Saved plans"></nav>
+      <p id="config-warning" class="notice" hidden>Start the server with your Desktop OAuth client to plan or apply changes.</p>
+    </aside>
+
+    <main>
+      <section id="new-panel" class="panel" hidden aria-labelledby="new-title">
+        <div class="section-head"><h2 id="new-title">New plan</h2><button id="new-close" class="text-button" type="button">Close</button></div>
+        <form id="new-plan" class="create-form">
+          <div class="field-row">
+            <label>Plan ID <input name="id" required pattern="[A-Za-z0-9][A-Za-z0-9_\-]{0,63}" maxlength="64" placeholder="review-day"></label>
+            <label>Date <input name="day" type="date" required></label>
+            <label>Prep minutes <input name="prep" type="number" value="30" min="5" max="120" required></label>
+          </div>
+          <label>Request <textarea name="request" maxlength="500" rows="2" required>Plan my day and make time for the design review.</textarea></label>
+          <div class="form-footer">
+            <label>Replay from <input name="from" type="time"></label>
+            <label class="checkbox"><input name="notes" type="checkbox"> Use example preferences</label>
+            <button class="primary" type="submit" data-action>Generate plan</button>
+          </div>
+        </form>
+      </section>
+
+      <section id="workspace" hidden aria-labelledby="day-title">
+        <div class="heading">
+          <div><p id="plan-id" class="plan-id"></p><h1 id="day-title"></h1></div>
+          <div class="heading-meta"><span id="version"></span><span>Asia/Kolkata</span></div>
+        </div>
+        <div class="columns">
+          <div class="main-column">
+            <section class="panel schedule-panel">
+              <div class="section-head"><h2>Schedule</h2><span id="block-count" class="muted"></span></div>
+              <ol id="schedule" class="schedule"></ol>
+              <div id="unscheduled" class="unscheduled" hidden></div>
+            </section>
+            <section class="panel">
+              <div class="section-head"><h2>Revise plan</h2></div>
+              <form id="revise-plan" class="revise-form">
+                <label>KAN-2 estimate <span class="unit-input"><input name="jira" type="number" min="1" max="540" placeholder="45"><span>min</span></span></label>
+                <label>Urgent task <span class="unit-input"><input name="urgent" type="number" min="1" max="540" placeholder="90"><span>min</span></span></label>
+                <button type="submit" class="secondary" data-action>Revise</button>
+              </form>
+              <ul id="changes" class="changes" hidden></ul>
+            </section>
+            <section class="panel sources">
+              <div class="section-head"><h2>Sources</h2></div>
+              <div id="source-links" class="source-links"></div>
+            </section>
+          </div>
+
+          <section class="panel review-panel" aria-labelledby="review-title">
+            <div class="section-head"><h2 id="review-title">Calendar review</h2><span id="review-status" class="badge" hidden></span></div>
+            <form id="preview-form">
+              <label>Test Calendar ID <input name="calendar" type="email" required maxlength="254" placeholder="you@gmail.com"></label>
+              <button class="secondary" type="submit" data-action>Preview additions</button>
+            </form>
+            <div id="review-detail" hidden>
+              <p id="review-meta" class="muted"></p>
+              <ul id="additions"></ul>
+              <div id="decision-actions" class="review-actions" hidden>
+                <button id="approve" class="primary" type="button" data-action>Approve</button>
+                <button id="reject" class="secondary" type="button" data-action>Reject</button>
+              </div>
+              <button id="apply" class="primary" type="button" data-action hidden>Apply to Google Calendar</button>
+              <p id="review-note" class="muted" hidden></p>
+            </div>
+          </section>
+        </div>
+      </section>
+      <section id="empty" class="panel empty">
+        <h1>Plan your workday</h1>
+        <p>Open a saved plan or start a new one.</p>
+      </section>
+      <p id="status" role="status" aria-live="polite" hidden></p>
+      <details id="activity" class="panel activity" hidden><summary>Last operation</summary><pre id="operation-output"></pre></details>
+    </main>
+  </div>
+</body>
+</html>
