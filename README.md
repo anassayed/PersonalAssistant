@@ -97,3 +97,11 @@ uv run --locked python workday_demo.py --client "/path/to/client_secret.json" \
 LangGraph uses the plan ID as its thread ID in the local SQLite checkpoint file at `.workday/plans.sqlite`. Resume uses the saved date and reads Calendar again before adding the estimate or urgent issue. It shows what changed and saves a new version. It does not need your Jira token for this step because the CLI supplies follow-up estimates. Use `--urgent-minutes` for an urgent follow-up. A plan from a past date requires an explicit replay time, which can come from the original saved plan.
 
 The checkpoint contains proposed blocks, estimates, and source references. OAuth credentials, email text, raw service responses, and full graph state stay outside the database. The database is private to your user and excluded from Git. [LangGraph checkpointers](https://docs.langchain.com/oss/python/langgraph/checkpointers)
+
+### Preview and decide on Calendar additions
+
+```zsh
+uv run --locked python calendar_review.py preview review-demo
+```
+
+The preview shows the saved plan version and each proposed event's title, target calendar, start time, and end time. After checking those details, use the approval or rejection command printed with that review ID. The decision is recorded locally without requiring Google credentials. Revising the plan makes the old review ID stale and requires a new preview and decision. This milestone performs no Calendar API writes.

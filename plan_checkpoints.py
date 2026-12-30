@@ -1,11 +1,12 @@
 """Persist the plan fields that are safe to resume across CLI runs."""
 
 from contextlib import contextmanager
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timezone
 from fcntl import LOCK_EX, flock
 import os
 from pathlib import Path
-from typing import TypedDict
+from typing import Literal, NotRequired, TypedDict
+from uuid import UUID, uuid4
 
 from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.graph import END, START, StateGraph
@@ -20,6 +21,10 @@ class PlanConflict(RuntimeError):
     """A different plan version was saved before this request completed."""
 
 
+class ReviewError(RuntimeError):
+    """The requested Calendar review cannot be created or decided."""
+
+
 class SavedPlan(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -32,8 +37,28 @@ class SavedPlan(BaseModel):
     source_refs: dict[str, str]
 
 
+class CalendarAddition(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    calendar: Literal["primary"] = "primary"
+    title: str
+    start: datetime
+    end: datetime
+
+
+class CalendarReview(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: UUID
+    plan_version: int
+    additions: list[CalendarAddition]
+    status: Literal["pending", "approved", "rejected"] = "pending"
+    decided_at: datetime | None = None
+
+
 class CheckpointState(TypedDict):
     plan: dict
+    calendar_review: NotRequired[dict | None]
 
 
 def _private_file(path: Path):
@@ -62,8 +87,11 @@ def _checkpoint_thread(path: Path, plan_id: str):
 
 
 def _read(graph, config) -> SavedPlan | None:
-    data = graph.get_state(config).values.get("plan")
-    return SavedPlan.model_validate(data) if data is not None else None
+    return _decode_plan(graph.get_state(config).values)
+
+
+def _decode_plan(values: dict) -> SavedPlan | None:
+    return SavedPlan.model_validate(values["plan"]) if "plan" in values else None
 
 
 def load_plan(plan_id: str, *, path: Path = DEFAULT_DB) -> SavedPlan | None:
@@ -79,4 +107,63 @@ def save_plan(plan_id: str, plan: SavedPlan, *, path: Path = DEFAULT_DB) -> None
         expected = previous.version + 1 if previous is not None else 1
         if plan.version != expected:
             raise PlanConflict(f"Plan {plan_id!r} already has a newer or conflicting version.")
-        graph.update_state(config, {"plan": plan.model_dump(mode="json")}, as_node="record_plan")
+        graph.update_state(
+            config, {"plan": plan.model_dump(mode="json"), "calendar_review": None}, as_node="record_plan",
+        )
+
+
+def _review_state(graph, config, plan_id: str) -> tuple[SavedPlan, CalendarReview | None]:
+    values = graph.get_state(config).values
+    plan = _decode_plan(values)
+    if plan is None:
+        raise ReviewError(f"No saved plan with ID {plan_id!r}.")
+    stored = values.get("calendar_review")
+    review = CalendarReview.model_validate(stored) if stored is not None else None
+    return plan, review
+
+
+def _save_review(graph, config, review: CalendarReview) -> None:
+    graph.update_state(
+        config, {"calendar_review": review.model_dump(mode="json")}, as_node="record_plan",
+    )
+
+
+def preview_calendar(plan_id: str, *, path: Path = DEFAULT_DB) -> CalendarReview:
+    if not path.exists():
+        raise ReviewError(f"No saved plan with ID {plan_id!r}.")
+    with _checkpoint_thread(path, plan_id) as (graph, config):
+        plan, review = _review_state(graph, config, plan_id)
+        if review is not None and review.plan_version == plan.version:
+            return review
+        additions = [
+            CalendarAddition(title=task, start=slot[0], end=slot[1])
+            for task, slot in plan.schedule.items() if slot is not None
+        ]
+        if not additions:
+            raise ReviewError("This plan has no scheduled blocks to preview.")
+        additions.sort(key=lambda event: event.start)
+        review = CalendarReview(id=uuid4(), plan_version=plan.version, additions=additions)
+        _save_review(graph, config, review)
+        return review
+
+
+def decide_calendar_review(
+    plan_id: str,
+    review_id: UUID,
+    decision: Literal["approved", "rejected"],
+    *,
+    path: Path = DEFAULT_DB,
+) -> CalendarReview:
+    if not path.exists():
+        raise ReviewError(f"No saved plan with ID {plan_id!r}.")
+    with _checkpoint_thread(path, plan_id) as (graph, config):
+        plan, review = _review_state(graph, config, plan_id)
+        if review is None or review.id != review_id or review.plan_version != plan.version:
+            raise ReviewError("This review is stale or unknown. Preview the current plan first.")
+        if review.status == decision:
+            return review
+        if review.status != "pending":
+            raise ReviewError(f"This review was already {review.status}. Revise the plan for a new review.")
+        decided = review.model_copy(update={"status": decision, "decided_at": datetime.now(timezone.utc)})
+        _save_review(graph, config, decided)
+        return decided

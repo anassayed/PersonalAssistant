@@ -70,3 +70,8 @@ Milestone 1 is complete. Milestone 2 is to verify read-only Google and Jira acce
 - Added optional local SQLite checkpoints keyed by plan ID. Only the plan version, date, scheduling inputs, proposed blocks, and source references enter checkpoint state. OAuth tokens, source contents, and model prompts stay outside it.
 - Simulated checks reopened a checkpoint, rejected a conflicting save, and moved prep after a new Calendar conflict before adding Jira. The test also verified private file permissions.
 - A live replay saved version 1 in one Python process. A second process reopened it, used the cached Google login to recheck Calendar, and saved version 2. Prep stayed at 09:00–09:30 IST, and KAN-2 was added at 09:30–10:15 IST. Calendar, Gmail, and Jira records were left untouched.
+
+## Calendar approval preview
+
+- A local CLI previews scheduled blocks as proposed Calendar additions. Each review records exact titles, timestamps, the primary-calendar target, and a plan version. Approval or rejection requires the review ID, and a new plan version invalidates the previous decision.
+- Five offline regression tests covered exact preview fields, approval persistence and retries, rejection, stale-review invalidation, and empty plans. The CLI also created a pending preview from the saved live demo plan. No external API was called, and no decision was recorded for the live demo.
