@@ -36,6 +36,8 @@ def main() -> int:
             review = preview_calendar(args.plan_id, calendar_id=args.calendar_id)
             print(f"Plan {args.plan_id} · version {review.plan_version} · {review.status}")
             print(f"Review ID: {review.id}")
+            if review.seed_fixture:
+                print("Synthetic test batch. Some reviewed events intentionally overlap.")
             for addition in review.additions:
                 print(
                     f'  Add "{addition.title}" to {addition.calendar} calendar '

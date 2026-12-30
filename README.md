@@ -134,3 +134,27 @@ uv run --locked --env-file .env python workday_ui.py \
 Open [the planner](http://127.0.0.1:8765). Use **New** to create a plan with the demo inbox subject, primary Calendar, and KAN-2. A saved plan can be revised with a Jira estimate or urgent task duration. The Calendar panel shows the exact additions. **Approve** records your decision, and **Apply to Google Calendar** is the separate write action.
 
 The UI only serves loopback requests. The browser calls the local Python server, and Python reuses the Desktop OAuth flow and CLI code. Google credentials stay server-side. Write consent remains session-only unless you start the server with `--reuse-write-login`. For a hosted version, create a separate Web application OAuth client for that deployment.
+
+## Seed a busy synthetic workday
+
+Preview the batch for a future test day. This prints 12 synthetic Jira issues and 10 Calendar events, including two overlapping pairs. It contacts neither service.
+
+```zsh
+uv run --locked python seed_workday.py preview --date 2027-01-04
+```
+
+To create the Jira batch after reviewing it, set `JIRA_EMAIL`, a read token in `JIRA_API_TOKEN`, and a separate write-enabled token in `JIRA_SEED_API_TOKEN` in your environment or ignored `.env`. The seeder uses the read token for metadata and duplicate checks and the write token for issue creation. The test project defaults to `KAN`. The approval code is tied to the date, project, issue type, and batch contents. Jira fields depend on the create screen. The description and seed labels preserve the intended priority, due date, and effort when the corresponding fields are unavailable. [Jira create issue API](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issues/#api-rest-api-3-issue-post)
+
+```zsh
+uv run --locked --env-file .env python seed_workday.py apply-jira \
+  --date 2027-01-04 --approve-jira "CODE_FROM_PREVIEW"
+```
+
+The Calendar batch uses the existing approval process. Prepare a local review for an exact Calendar ID, then use the printed approve and apply commands. The review shows all event times and marks the batch as intentionally overlapping. Only overlaps within that seed batch are allowed. An unrelated busy event on the target calendar blocks apply.
+
+```zsh
+uv run --locked python seed_workday.py prepare-calendar \
+  --date 2027-01-04 --calendar-id "test-account@example.com"
+```
+
+Jira issues and Calendar events carry a `[Seed]` title prefix. Jira also gets a date label such as `workday-seed-2027-01-04`. The Jira journal keeps a retry from duplicating a known issue or repeating a create whose outcome is unknown. Calendar retries match the existing approved event IDs. The current planner can already test availability against this calendar. Its Jira input still reads `KAN-2`, so ranking the full seeded backlog will require the planned broader Jira query.

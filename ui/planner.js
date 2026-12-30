@@ -84,7 +84,9 @@ function renderReview(review) {
   el("review-status").textContent = status[0].toUpperCase() + status.slice(1);
   el("review-status").dataset.status = status;
   const calendar = review.additions[0].calendar;
-  el("review-meta").textContent = `Version ${review.plan_version} · ${calendar === "primary" ? "Primary calendar" : calendar}`;
+  const target = calendar === "primary" ? "Primary calendar" : calendar;
+  el("review-meta").textContent = `Version ${review.plan_version} · ${target}`
+    + (review.seed_fixture ? " · Synthetic batch with intentional overlaps" : "");
   el("additions").replaceChildren(...review.additions.map((addition) => {
     const row = item("li", "");
     row.append(item("strong", addition.title), item("span",
@@ -112,6 +114,7 @@ function renderPlan(detail) {
   el("plan-id").textContent = state.active;
   el("day-title").textContent = dayFormat.format(new Date(`${plan.day}T12:00:00+05:30`));
   el("version").textContent = `Version ${plan.version}`;
+  el("revise-panel").hidden = Boolean(plan.seed_fixture);
 
   const scheduled = Object.entries(plan.schedule)
     .filter(([, slot]) => slot !== null)
@@ -123,7 +126,7 @@ function renderPlan(detail) {
     return row;
   }));
   const unscheduled = new Set(Object.entries(plan.schedule).filter(([, slot]) => slot === null).map(([title]) => title));
-  if (!plan.durations["KAN-2"]) unscheduled.add("KAN-2");
+  if (!plan.seed_fixture && !plan.durations["KAN-2"]) unscheduled.add("KAN-2");
   el("unscheduled").replaceChildren();
   for (const title of unscheduled) {
     el("unscheduled").append(item("p", plan.durations[title] ? `${title} · no available slot` : `${title} · needs an estimate`));

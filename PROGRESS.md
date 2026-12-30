@@ -86,3 +86,10 @@ Milestone 1 is complete. Milestone 2 is to verify read-only Google and Jira acce
 
 - Added a loopback-only FastAPI page for opening saved plans, creating a plan, revising it, and reviewing proposed Calendar changes. The local server calls the existing planner and Calendar commands. Browser requests never receive the OAuth client file, tokens, or Jira credentials.
 - Thirteen offline tests passed, including checks for cross-origin requests and separating approval from Apply. Chrome rendered the existing saved plan and its applied review. The running UI API generated a fresh plan, revised it using live Calendar availability, and produced a pending preview with two additions. No Calendar write was requested during UI verification.
+
+## Busy-workday test data
+
+- Added a single seed script for 12 synthetic Jira issues and 10 Google Calendar events. The sample includes two missing Jira estimates, mixed priority and due dates, and two intentional pairs of overlapping events.
+- Verified locally that the same Jira batch does not repeat confirmed or ambiguous creates, an interrupted Calendar seed can resume with its own verified overlapping events, and unrelated calendar conflicts still block apply. The batch was previewed and tested with simulated providers. No external records were created.
+- The initial January 4 Jira attempts returned HTTP 401. The dedicated write token lacked scope for the metadata read, so the seeder now uses the existing read token for lookups and the dedicated write token for creation. The approved retry created and independently verified all 12 issues, `KAN-4` through `KAN-15`. Jira's create screen accepted priority and due date, and the seed descriptions carry the intended effort because that screen lacks time tracking.
+- The current planner checks live Calendar availability and reads one Jira issue. Reading and prioritizing the seeded Jira backlog is still part of the bounded planner milestone.

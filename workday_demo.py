@@ -470,6 +470,8 @@ def main() -> int:
         if args.resume_plan is not None:
             if saved is None:
                 raise DemoUnavailable(f"No saved plan with ID {plan_id!r}.")
+            if saved.seed_fixture:
+                raise DemoUnavailable("This ID is a Calendar seed batch. Generate a new workday plan to revise.")
             return run_check(
                 path, [CALENDAR_SCOPE, GMAIL_SCOPE], "Calendar",
                 lambda client, google_token: resume_demo(client, google_token, args, saved),
