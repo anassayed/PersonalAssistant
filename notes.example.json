@@ -1,0 +1,17 @@
+[
+  {
+    "id": "review-prep-window",
+    "title": "Design review prep preference",
+    "text": "For design review prep, prefer a slot starting between 11:00 and 12:00 IST when the calendar permits."
+  },
+  {
+    "id": "review-checklist",
+    "title": "Design review checklist",
+    "text": "During design review prep, outline the decision, record alternatives, and note open questions."
+  },
+  {
+    "id": "bike-maintenance",
+    "title": "Bicycle maintenance",
+    "text": "Check tire pressure before a weekend ride."
+  }
+]
