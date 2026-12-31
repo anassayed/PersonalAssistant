@@ -134,3 +134,53 @@ uv run --locked --env-file .env python workday_ui.py \
 Open [the planner](http://127.0.0.1:8765). Use **New** to create a plan with the demo inbox subject, primary Calendar, and KAN-2. A saved plan can be revised with a Jira estimate or urgent task duration. The Calendar panel shows the exact additions. **Approve** records your decision, and **Apply to Google Calendar** is the separate write action.
 
 The UI only serves loopback requests. The browser calls the local Python server, and Python reuses the Desktop OAuth flow and CLI code. Google credentials stay server-side. Write consent remains session-only unless you start the server with `--reuse-write-login`. For a hosted version, create a separate Web application OAuth client for that deployment.
+
+## Seed a busy synthetic workday
+
+Preview the batch for a future test day. This prints 12 synthetic Jira issues and 10 Calendar events, including two overlapping pairs. It contacts neither service.
+
+```zsh
+uv run --locked python seed_workday.py preview --date 2027-01-04
+```
+
+To create the Jira batch after reviewing it, set `JIRA_EMAIL`, a read token in `JIRA_API_TOKEN`, and a separate write-enabled token in `JIRA_SEED_API_TOKEN` in your environment or ignored `.env`. The seeder uses the read token for metadata and duplicate checks and the write token for issue creation. The test project defaults to `KAN`. The approval code is tied to the date, project, issue type, and batch contents. Jira fields depend on the create screen. The description and seed labels preserve the intended priority, due date, and effort when the corresponding fields are unavailable. [Jira create issue API](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issues/#api-rest-api-3-issue-post)
+
+```zsh
+uv run --locked --env-file .env python seed_workday.py apply-jira \
+  --date 2027-01-04 --approve-jira "CODE_FROM_PREVIEW"
+```
+
+The Calendar batch uses the existing approval process. Prepare a local review for an exact Calendar ID, then use the printed approve and apply commands. The review shows all event times and marks the batch as intentionally overlapping. Only overlaps within that seed batch are allowed. An unrelated busy event on the target calendar blocks apply.
+
+```zsh
+uv run --locked python seed_workday.py prepare-calendar \
+  --date 2027-01-04 --calendar-id "test-account@example.com"
+```
+
+Jira issues and Calendar events carry a `[Seed]` title prefix. Jira also gets a date label such as `workday-seed-2027-01-04`. The Jira journal keeps a retry from duplicating a known issue or repeating a create whose outcome is unknown. Calendar retries match the existing approved event IDs. Use the bounded agent mode below to rank the seeded Jira backlog.
+
+## Try the bounded agent loop
+
+The fixed workflow remains the default. Choose **Let the agent choose tools** when creating a plan in the browser, or pass `--agent-loop` on the CLI:
+
+```zsh
+uv run --locked --env-file .env python workday_demo.py \
+  --client "/path/to/client_secret.json" --reuse-google-login --agent-loop \
+  --date 2027-01-04 --from-time 09:00 --meeting "[Seed] Design review" \
+  --request "Prioritize the open seeded Jira backlog and make time to prepare for the design review." \
+  --save-plan agent-demo
+```
+
+LangGraph gives Ollama at most three tool decision rounds and four read requests. The tools read the selected day's Calendar, one Jira issue, the labeled seed backlog, or the dummy review email. The backlog defaults to the workday's date. Use `--seed-date` to select a different existing batch. The tool trace shows the name, status, and elapsed time. Python checks the selected issue keys against what was read, computes conflict-free slots, and reports tasks that need estimates or do not fit. Existing approval and Apply commands handle Calendar writes. [LangGraph agent quickstart](https://docs.langchain.com/oss/python/langgraph/quickstart)
+
+For an explicit design-review preparation request, the agent can delegate a brief to the meeting-prep worker. Add `--notes notes.example.json` to give it the example checklist. The worker uses one extra local model call and returns prep tasks, open questions, and note references. The planner still schedules from verified Calendar availability if the worker is unavailable.
+
+### Try the Jira MCP lookup
+
+The local MCP server exposes one read-only tool, `get_jira_issue`. The client starts it as a child process, discovers the tool over stdio, and uses the existing Jira read account. Compare the MCP and direct results for one test issue:
+
+```zsh
+uv run --locked --env-file .env python jira_mcp_client.py --issue KAN-8 --compare-direct
+```
+
+Add `--jira-read mcp` to a planner run with `--agent-loop` to use MCP for single-issue lookups. The direct route is still the default, and the Jira backlog reader remains direct. This server has no Jira write tools. [MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk)

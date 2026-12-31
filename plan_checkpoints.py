@@ -35,6 +35,8 @@ class SavedPlan(BaseModel):
     durations: dict[str, int | None]
     schedule: dict[str, tuple[datetime, datetime] | None]
     source_refs: dict[str, str]
+    task_titles: dict[str, str] = Field(default_factory=dict)
+    seed_fixture: bool = False
 
 
 class CalendarAddition(BaseModel):
@@ -55,6 +57,7 @@ class CalendarReview(BaseModel):
     status: Literal["pending", "approved", "rejected"] = "pending"
     decided_at: datetime | None = None
     applied_event_ids: list[str] = Field(default_factory=list)
+    seed_fixture: bool = False
 
 
 class CheckpointState(TypedDict):
@@ -167,13 +170,19 @@ def preview_calendar(
                 raise ReviewError("This version already has a different target. Use a new plan version.")
             return review
         additions = [
-            CalendarAddition(calendar=calendar_id or "primary", title=task, start=slot[0], end=slot[1])
+            CalendarAddition(
+                calendar=calendar_id or "primary",
+                title=f"{task} · {plan.task_titles[task]}" if task in plan.task_titles else task,
+                start=slot[0], end=slot[1],
+            )
             for task, slot in plan.schedule.items() if slot is not None
         ]
         if not additions:
             raise ReviewError("This plan has no scheduled blocks to preview.")
         additions.sort(key=lambda event: event.start)
-        review = CalendarReview(id=uuid4(), plan_version=plan.version, additions=additions)
+        review = CalendarReview(
+            id=uuid4(), plan_version=plan.version, additions=additions, seed_fixture=plan.seed_fixture,
+        )
         _save_review(graph, config, review)
         return review
 

@@ -36,19 +36,23 @@ def _verify_event(event: dict, event_id: str, review_id: UUID, addition: Calenda
         raise ReviewError("A Calendar event with the expected ID differs from the approved addition.")
 
 
-def _check_window(client: httpx.Client, url: str, headers: dict, addition: CalendarAddition) -> None:
+def _check_window(
+    client: httpx.Client, url: str, headers: dict, addition: CalendarAddition,
+    verified_fixture_ids: set[str],
+) -> None:
     if addition.start <= datetime.now(timezone.utc) or addition.end <= addition.start:
         raise ReviewError("An unapplied event has already started or has invalid times. Revise the plan.")
     params = {
         "timeMin": addition.start.isoformat(),
         "timeMax": addition.end.isoformat(),
         "singleEvents": "true",
-        "fields": "nextPageToken,items(status,transparency)",
+        "fields": "nextPageToken,items(id,status,transparency)",
     }
     for _ in range(4):
         page = client.get(url, headers=headers, params=params).raise_for_status().json()
         if any(
-            event.get("status") != "cancelled" and event.get("transparency") != "transparent"
+            event.get("id") not in verified_fixture_ids
+            and event.get("status") != "cancelled" and event.get("transparency") != "transparent"
             for event in page.get("items", [])
         ):
             raise ReviewError("Calendar availability changed. Revise the plan and review it again.")
@@ -66,19 +70,29 @@ def apply_calendar_review(client: httpx.Client, token: str, plan_id: str, review
             raise ReviewError("An approved review must identify one test calendar explicitly.")
         calendar_id = next(iter(calendar_ids))
         events_url = f"{CALENDARS_URL}/{quote(calendar_id, safe='')}/events"
+        ordered = sorted(review.additions, key=lambda addition: addition.start)
+        if not review.seed_fixture and any(
+            current.end > following.start for current, following in zip(ordered, ordered[1:])
+        ):
+            raise ReviewError("The approved plan contains overlapping additions.")
         pending = []
+        verified_fixture_ids = set()
         for index, addition in enumerate(review.additions):
             event_id = f"a{review.id.hex}{index:x}"
             event = _get_event(client, f"{events_url}/{event_id}", headers)
             if event is not None:
                 _verify_event(event, event_id, review.id, addition)
                 record(event_id)
+                if review.seed_fixture:
+                    verified_fixture_ids.add(event_id)
                 print(f"Already recorded in Calendar: {addition.title} ({event_id}).")
                 continue
             if event_id in review.applied_event_ids:
                 raise ReviewError("A previously applied event is missing. Review the calendar before replanning.")
-            _check_window(client, events_url, headers, addition)
             pending.append((event_id, addition))
+
+        for _, addition in pending:
+            _check_window(client, events_url, headers, addition, verified_fixture_ids)
 
         for event_id, addition in pending:
             response = client.post(

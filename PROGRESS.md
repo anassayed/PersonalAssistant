@@ -86,3 +86,29 @@ Milestone 1 is complete. Milestone 2 is to verify read-only Google and Jira acce
 
 - Added a loopback-only FastAPI page for opening saved plans, creating a plan, revising it, and reviewing proposed Calendar changes. The local server calls the existing planner and Calendar commands. Browser requests never receive the OAuth client file, tokens, or Jira credentials.
 - Thirteen offline tests passed, including checks for cross-origin requests and separating approval from Apply. Chrome rendered the existing saved plan and its applied review. The running UI API generated a fresh plan, revised it using live Calendar availability, and produced a pending preview with two additions. No Calendar write was requested during UI verification.
+
+## Busy-workday test data
+
+- Added a single seed script for 12 synthetic Jira issues and 10 Google Calendar events. The sample includes two missing Jira estimates, mixed priority and due dates, and two intentional pairs of overlapping events.
+- Verified locally that the same Jira batch does not repeat confirmed or ambiguous creates, an interrupted Calendar seed can resume with its own verified overlapping events, and unrelated calendar conflicts still block apply. The batch was previewed and tested with simulated providers. No external records were created.
+- The initial January 4 Jira attempts returned HTTP 401. The dedicated write token lacked scope for the metadata read, so the seeder now uses the existing read token for lookups and the dedicated write token for creation. The approved retry created and independently verified all 12 issues, `KAN-4` through `KAN-15`. Jira's create screen accepted priority and due date, and the seed descriptions carry the intended effort because that screen lacks time tracking.
+- The current planner checks live Calendar availability and reads one Jira issue. Reading and prioritizing the seeded Jira backlog is still part of the bounded planner milestone.
+
+## Bounded tool loop
+
+- Added an opt-in LangGraph decision/read loop using Ollama native tool calls. It allows up to three decision rounds and four read calls. The fixed workflow remains the default. Python validates issue keys, uses source estimates, and schedules around Calendar busy blocks. The UI activity shows names, status, and latency for tool calls.
+- A live January 4 replay chose Calendar, the full seeded Jira backlog, and Gmail. It placed design-review prep and three Jira tasks, reported seven tasks that did not fit, and asked for two missing estimates. The verified proposal is saved as `react-verified-2027-01-04`. A separate afternoon request for KAN-8 used only Calendar and the individual Jira issue and placed KAN-8 at 13:00–13:25 IST.
+- Twenty-three offline tests passed. They cover budget enforcement, duplicate and invalid calls, unavailable tools, explicit prep, and unverified issue keys. No Calendar changes were made by the tool loop. The planner still needs task-specific estimate updates, richer scheduling preferences, and evaluation against a broader request set.
+
+## Meeting-prep worker
+
+- The planner can delegate an explicit design-review preparation request to a worker with its own structured prompt. The worker sees the designated read-only email and relevant local notes, and the planner owns scheduling.
+- In the live run, Jira and Gmail reads were unavailable. The worker produced a brief from local notes and the planner placed a conflict-free prep block at 10:45–11:15 IST. A successful live Gmail handoff is still unverified. Offline checks exercise the no-evidence fallback, Jira-only tool selection, and note citations.
+- The live retry verified the Gmail handoff. The brief included an exact excerpt from the designated dummy message and a link to it. Python checks the excerpt against the retrieved snippet before printing it.
+
+## Read-only Jira MCP integration
+
+- Added a local stdio server exposing one tool, `get_jira_issue`. The client discovers it and validates the structured result. The server receives only the Jira read credentials. The planner can select this transport with `--jira-read mcp`; direct reads remain the default and still serve the full backlog.
+- The standalone live comparison returned matching data for `KAN-8` through the direct Jira API and MCP, including the 25-minute estimate and source link. Offline checks cover discovery, rejecting out-of-project issue keys, and a simulated Jira outage.
+- The live planner used Calendar and the MCP single-issue lookup to propose 13:00–13:25 IST for KAN-8. It left external records untouched. Twenty-eight offline tests passed across the existing suite and the new MCP and Gmail checks.
+- Atlassian's hosted MCP endpoint advertised `getJiraIssue` and discovered the personal test site with the existing token. A live lookup of `KAN-8` was denied because the site does not permit API-token authentication for that tool. The hosted route still needs OAuth consent or an administrator-approved API token with the hosted Jira read scope. The verified local MCP route continues to work.

@@ -84,7 +84,9 @@ function renderReview(review) {
   el("review-status").textContent = status[0].toUpperCase() + status.slice(1);
   el("review-status").dataset.status = status;
   const calendar = review.additions[0].calendar;
-  el("review-meta").textContent = `Version ${review.plan_version} · ${calendar === "primary" ? "Primary calendar" : calendar}`;
+  const target = calendar === "primary" ? "Primary calendar" : calendar;
+  el("review-meta").textContent = `Version ${review.plan_version} · ${target}`
+    + (review.seed_fixture ? " · Synthetic batch with intentional overlaps" : "");
   el("additions").replaceChildren(...review.additions.map((addition) => {
     const row = item("li", "");
     row.append(item("strong", addition.title), item("span",
@@ -112,6 +114,7 @@ function renderPlan(detail) {
   el("plan-id").textContent = state.active;
   el("day-title").textContent = dayFormat.format(new Date(`${plan.day}T12:00:00+05:30`));
   el("version").textContent = `Version ${plan.version}`;
+  el("revise-panel").hidden = Boolean(plan.seed_fixture);
 
   const scheduled = Object.entries(plan.schedule)
     .filter(([, slot]) => slot !== null)
@@ -119,11 +122,12 @@ function renderPlan(detail) {
   el("block-count").textContent = `${scheduled.length} proposed ${scheduled.length === 1 ? "block" : "blocks"}`;
   el("schedule").replaceChildren(...scheduled.map(([title, slot]) => {
     const row = item("li", "");
-    row.append(item("span", range(slot), "slot-time"), item("span", title, "slot-title"));
+    const label = plan.task_titles?.[title] ? `${title} · ${plan.task_titles[title]}` : title;
+    row.append(item("span", range(slot), "slot-time"), item("span", label, "slot-title"));
     return row;
   }));
   const unscheduled = new Set(Object.entries(plan.schedule).filter(([, slot]) => slot === null).map(([title]) => title));
-  if (!plan.durations["KAN-2"]) unscheduled.add("KAN-2");
+  if (!plan.seed_fixture && plan.source_refs.jira && !plan.durations["KAN-2"]) unscheduled.add("KAN-2");
   el("unscheduled").replaceChildren();
   for (const title of unscheduled) {
     el("unscheduled").append(item("p", plan.durations[title] ? `${title} · no available slot` : `${title} · needs an estimate`));
@@ -134,7 +138,7 @@ function renderPlan(detail) {
   const links = Object.entries(plan.source_refs).flatMap(([kind, raw]) => {
     const url = safeSource(raw);
     if (!url) return [];
-    const link = item("a", sourceNames[kind] || kind);
+    const link = item("a", kind.startsWith("jira:") ? kind.split(":")[1] : sourceNames[kind] || kind);
     link.href = url;
     link.target = "_blank";
     link.rel = "noopener noreferrer";
@@ -226,6 +230,7 @@ el("new-plan").addEventListener("submit", async (event) => {
     id: planId, day: values.get("day"), request: values.get("request"),
     prep_minutes: Number(values.get("prep")), from_time: values.get("from") || null,
     use_example_notes: values.has("notes"),
+    agent_loop: values.has("agent"),
   }, planId, "Plan generated and saved.");
   if (created) el("new-panel").hidden = true;
 });
