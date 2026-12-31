@@ -11,6 +11,8 @@ from ollama import ChatResponse
 
 from agent_loop import MAX_CALLS, MAX_ROUNDS, NoArguments, ReadTool, gather_with_tools
 from jira_backlog import BacklogIssue
+from local_notes import Note
+from meeting_worker import build_brief
 from workday_demo import PREP, ZONE, DemoUnavailable, run_agent_demo
 
 
@@ -27,6 +29,15 @@ def reply(*calls):
 
 
 class AgentLoopTest(unittest.TestCase):
+    def test_worker_only_cites_notes_it_received(self):
+        note = Note(id="checklist", title="Review", text="Outline the decision.")
+        result = build_brief("Design review", {"subject": "Fixture"}, [note], lambda *_:
+            '{"prep_tasks":["Outline the decision."],"open_questions":[],"note_ids":["checklist"]}')
+        self.assertEqual(result.note_ids, ["checklist"])
+        with self.assertRaisesRegex(ValueError, "unavailable or repeated note"):
+            build_brief("Design review", None, [note], lambda *_:
+                '{"prep_tasks":["Outline the decision."],"open_questions":[],"note_ids":["invented"]}')
+
     def test_model_can_skip_an_unneeded_source(self):
         calls = []
         answers = iter([reply(("calendar", {})), reply()])
@@ -85,14 +96,16 @@ class AgentLoopTest(unittest.TestCase):
             estimate_source=None, url="https://example.atlassian.net/browse/KAN-8",
         )]
         responses = [
-            reply(("list_jira_backlog", {}), ("check_calendar", {})), reply(),
+            reply(("list_jira_backlog", {}), ("check_calendar", {}), ("delegate_meeting_prep", {})), reply(),
             SimpleNamespace(message=SimpleNamespace(content=(
                 '{"issue_keys":["KAN-8"],"include_prep":false,"start_in_afternoon":false}'
             ))),
         ]
         with httpx.Client() as client, patch("workday_demo.read_events", return_value=events), patch(
             "workday_demo.read_seed_backlog", return_value=issues
-        ), patch("workday_demo.chat", side_effect=responses), patch("workday_demo.save_plan") as save:
+        ), patch("workday_demo.read_mail", side_effect=DemoUnavailable("Missing test mail.")), patch(
+            "workday_demo.chat", side_effect=responses
+        ), patch("workday_demo.save_plan") as save:
             self.assertEqual(run_agent_demo(client, "fixture", args, ("fixture", "fixture"), notes=None), 0)
         plan = save.call_args.args[1]
         self.assertEqual(plan.schedule[PREP][0], datetime.combine(day, time(9), ZONE))
@@ -106,6 +119,8 @@ class AgentLoopTest(unittest.TestCase):
         responses = [reply(), SimpleNamespace(message=SimpleNamespace(content=(
             '{"issue_keys":["KAN-8"],"include_prep":false,"start_in_afternoon":false}'
         )))]
-        with httpx.Client() as client, patch("workday_demo.chat", side_effect=responses):
+        with httpx.Client() as client, patch("workday_demo.chat", side_effect=responses) as chat:
             with self.assertRaisesRegex(DemoUnavailable, "unverified Jira issue keys"):
                 run_agent_demo(client, "fixture", args, ("fixture", "fixture"), notes=None)
+            tools = chat.call_args_list[0].kwargs["tools"]
+            self.assertNotIn("delegate_meeting_prep", [tool["function"]["name"] for tool in tools])

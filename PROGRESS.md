@@ -99,3 +99,8 @@ Milestone 1 is complete. Milestone 2 is to verify read-only Google and Jira acce
 - Added an opt-in LangGraph decision/read loop using Ollama native tool calls. It allows up to three decision rounds and four read calls. The fixed workflow remains the default. Python validates issue keys, uses source estimates, and schedules around Calendar busy blocks. The UI activity shows names, status, and latency for tool calls.
 - A live January 4 replay chose Calendar, the full seeded Jira backlog, and Gmail. It placed design-review prep and three Jira tasks, reported seven tasks that did not fit, and asked for two missing estimates. The verified proposal is saved as `react-verified-2027-01-04`. A separate afternoon request for KAN-8 used only Calendar and the individual Jira issue and placed KAN-8 at 13:00–13:25 IST.
 - Twenty-three offline tests passed. They cover budget enforcement, duplicate and invalid calls, unavailable tools, explicit prep, and unverified issue keys. No Calendar changes were made by the tool loop. The planner still needs task-specific estimate updates, richer scheduling preferences, and evaluation against a broader request set.
+
+## Meeting-prep worker
+
+- The planner can delegate an explicit design-review preparation request to a worker with its own structured prompt. The worker sees the designated read-only email and relevant local notes, and the planner owns scheduling.
+- In the live run, Jira and Gmail reads were unavailable. The worker produced a brief from local notes and the planner placed a conflict-free prep block at 10:45–11:15 IST. A successful live Gmail handoff is still unverified. Offline checks exercise the no-evidence fallback, Jira-only tool selection, and note citations.

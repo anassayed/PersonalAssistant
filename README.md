@@ -172,3 +172,5 @@ uv run --locked --env-file .env python workday_demo.py \
 ```
 
 LangGraph gives Ollama at most three tool decision rounds and four read requests. The tools read the selected day's Calendar, one Jira issue, the labeled seed backlog, or the dummy review email. The backlog defaults to the workday's date. Use `--seed-date` to select a different existing batch. The tool trace shows the name, status, and elapsed time. Python checks the selected issue keys against what was read, computes conflict-free slots, and reports tasks that need estimates or do not fit. Existing approval and Apply commands handle Calendar writes. [LangGraph agent quickstart](https://docs.langchain.com/oss/python/langgraph/quickstart)
+
+For an explicit design-review preparation request, the agent can delegate a brief to the meeting-prep worker. Add `--notes notes.example.json` to give it the example checklist. The worker uses one extra local model call and returns prep tasks, open questions, and note references. The planner still schedules from verified Calendar availability if the worker is unavailable.
