@@ -23,6 +23,7 @@ from calendar_smoke_test import CALENDAR_SCOPE, EVENTS_URL
 from gmail_smoke_test import GMAIL_SCOPE, MAILBOX_URL
 from google_oauth import add_client_argument, require_client, run_check
 from jira_backlog import BacklogIssue, read_backlog_issue, read_seed_backlog
+from jira_mcp_client import read_issue_via_mcp
 from jira_smoke_test import jira_api_base, read_issue
 from local_notes import Note, load_notes, retrieve_notes
 from meeting_worker import MeetingBrief, build_brief
@@ -446,6 +447,10 @@ def run_agent_demo(
     headers = {"Authorization": f"Bearer {token}"}
     seed_day = args.seed_date or args.date
     request = args.request.casefold()
+    requested_keys = list(dict.fromkeys(re.findall(r"\bKAN-[1-9][0-9]{0,8}\b", args.request.upper())))
+    specific_request = bool(requested_keys) and not re.search(
+        r"\b(backlog|plan my day|all tasks|open jira issues)\b", request
+    )
     explicit_prep = "design review" in request and bool(re.search(r"\b(?:prep|prepare|preparing|preparation)\b", request))
     prep_notes = retrieve_notes(notes or [], f"{args.request} {args.meeting}") if explicit_prep else []
 
@@ -471,7 +476,13 @@ def run_agent_demo(
         return [issue.model_dump(mode="json", exclude={"url"}) for issue in found]
 
     def issue(issue_key: str) -> dict:
-        found = read_backlog_issue(client, jira_auth, issue_key)
+        if specific_request and issue_key not in requested_keys:
+            raise DemoUnavailable("This issue was outside the user's requested Jira keys.")
+        if args.jira_read == "mcp":
+            found = read_issue_via_mcp(issue_key, jira_auth)
+            print("Jira issue read via MCP.")
+        else:
+            found = read_backlog_issue(client, jira_auth, issue_key)
         issues[found.key] = found
         return found.model_dump(mode="json", exclude={"url"})
 
@@ -486,6 +497,10 @@ def run_agent_demo(
         "get_jira_issue": ReadTool("Read one specific issue from the KAN project.", IssueArguments, issue),
         "find_review_email": ReadTool("Look up the designated synthetic design review email.", NoArguments, email),
     }
+    if specific_request:
+        del tools["list_jira_backlog"]
+        if not explicit_prep:
+            del tools["find_review_email"]
     context = json.dumps({
         "request": args.request, "day": args.date.isoformat(), "jira_batch": seed_day.isoformat(),
     })
@@ -557,10 +572,6 @@ def run_agent_demo(
     keys = proposal.issue_keys
     if len(set(keys)) != len(keys) or set(keys) - issues.keys():
         raise DemoUnavailable("Ollama selected repeated or unverified Jira issue keys.")
-    requested_keys = list(dict.fromkeys(re.findall(r"\bKAN-[1-9][0-9]{0,8}\b", args.request.upper())))
-    specific_request = bool(requested_keys) and not re.search(
-        r"\b(backlog|plan my day|all tasks|open jira issues)\b", request
-    )
     if specific_request:
         keys = [key for key in requested_keys if key in issues]
         for key in requested_keys:
@@ -610,6 +621,8 @@ def run_agent_demo(
             print("Meeting-prep brief unavailable. Scheduling used the verified Calendar slots.")
         else:
             print("\nMeeting-prep brief")
+            if brief.email_excerpt:
+                print(f"  Email excerpt: {' '.join(brief.email_excerpt.split())}")
             for item in brief.prep_tasks:
                 print(f"  Prep: {' '.join(item.split())}")
             for item in brief.open_questions:
@@ -652,6 +665,7 @@ def main() -> int:
     parser.add_argument("--request", default="Plan my day and make time for the design review.")
     parser.add_argument("--notes", type=Path, help="Read local planning notes from a JSON file")
     parser.add_argument("--agent-loop", action="store_true", help="Let Ollama choose bounded read-only tools")
+    parser.add_argument("--jira-read", choices=["direct", "mcp"], default="direct", help="Transport for single Jira issue reads in agent mode")
     parser.add_argument("--seed-date", type=date.fromisoformat, help="Jira seed batch date for agent mode")
     plan_options = parser.add_mutually_exclusive_group()
     plan_options.add_argument("--save-plan", metavar="ID", help="Save a new local plan")

@@ -12,7 +12,7 @@ from ollama import ChatResponse
 from agent_loop import MAX_CALLS, MAX_ROUNDS, NoArguments, ReadTool, gather_with_tools
 from jira_backlog import BacklogIssue
 from local_notes import Note
-from meeting_worker import build_brief
+from meeting_worker import build_brief, validate_brief
 from workday_demo import PREP, ZONE, DemoUnavailable, run_agent_demo
 
 
@@ -37,6 +37,16 @@ class AgentLoopTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unavailable or repeated note"):
             build_brief("Design review", None, [note], lambda *_:
                 '{"prep_tasks":["Outline the decision."],"open_questions":[],"note_ids":["invented"]}')
+
+    def test_worker_email_excerpt_must_be_from_the_input(self):
+        reply = (
+            '{"prep_tasks":["Review the timeout."],"open_questions":[],"note_ids":[],'
+            '"email_excerpt":"Review the timeout."}'
+        )
+        self.assertEqual(validate_brief(reply, set(), "Review the timeout. Thanks.").email_excerpt,
+                         "Review the timeout.")
+        with self.assertRaisesRegex(ValueError, "quote"):
+            validate_brief(reply, set(), "A different message.")
 
     def test_model_can_skip_an_unneeded_source(self):
         calls = []
@@ -123,4 +133,6 @@ class AgentLoopTest(unittest.TestCase):
             with self.assertRaisesRegex(DemoUnavailable, "unverified Jira issue keys"):
                 run_agent_demo(client, "fixture", args, ("fixture", "fixture"), notes=None)
             tools = chat.call_args_list[0].kwargs["tools"]
-            self.assertNotIn("delegate_meeting_prep", [tool["function"]["name"] for tool in tools])
+            self.assertEqual(
+                {tool["function"]["name"] for tool in tools}, {"check_calendar", "get_jira_issue"},
+            )

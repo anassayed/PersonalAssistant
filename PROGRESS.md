@@ -104,3 +104,11 @@ Milestone 1 is complete. Milestone 2 is to verify read-only Google and Jira acce
 
 - The planner can delegate an explicit design-review preparation request to a worker with its own structured prompt. The worker sees the designated read-only email and relevant local notes, and the planner owns scheduling.
 - In the live run, Jira and Gmail reads were unavailable. The worker produced a brief from local notes and the planner placed a conflict-free prep block at 10:45–11:15 IST. A successful live Gmail handoff is still unverified. Offline checks exercise the no-evidence fallback, Jira-only tool selection, and note citations.
+- The live retry verified the Gmail handoff. The brief included an exact excerpt from the designated dummy message and a link to it. Python checks the excerpt against the retrieved snippet before printing it.
+
+## Read-only Jira MCP integration
+
+- Added a local stdio server exposing one tool, `get_jira_issue`. The client discovers it and validates the structured result. The server receives only the Jira read credentials. The planner can select this transport with `--jira-read mcp`; direct reads remain the default and still serve the full backlog.
+- The standalone live comparison returned matching data for `KAN-8` through the direct Jira API and MCP, including the 25-minute estimate and source link. Offline checks cover discovery, rejecting out-of-project issue keys, and a simulated Jira outage.
+- The live planner used Calendar and the MCP single-issue lookup to propose 13:00–13:25 IST for KAN-8. It left external records untouched. Twenty-eight offline tests passed across the existing suite and the new MCP and Gmail checks.
+- Atlassian's hosted MCP endpoint advertised `getJiraIssue` and discovered the personal test site with the existing token. A live lookup of `KAN-8` was denied because the site does not permit API-token authentication for that tool. The hosted route still needs OAuth consent or an administrator-approved API token with the hosted Jira read scope. The verified local MCP route continues to work.
